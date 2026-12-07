@@ -1,0 +1,10 @@
+# Raw vendor data: Scryfall policy says don't republish
+data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Secrets
+.env
