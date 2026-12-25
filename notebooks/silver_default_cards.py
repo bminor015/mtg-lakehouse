@@ -57,11 +57,20 @@ TARGET = "workspace.mtg.silver_price_observation"
 
 spark.sql(f"""
     CREATE OR REPLACE TABLE {TARGET} AS
-    WITH chosen AS (
-        -- one download per Scryfall build: earliest ingest wins
+    WITH builds AS (
+        -- one download per Scryfall build: earliest download wins
         SELECT source_version, min(ingest_date) AS ingest_date
         FROM {BRONZE}
         GROUP BY source_version
+    ),
+    chosen AS (
+        -- one build per UTC day: the latest build wins (grain decision B)
+        SELECT *
+        FROM builds
+        QUALIFY row_number() OVER (
+            PARTITION BY left(source_version, 8)
+            ORDER BY source_version DESC
+        ) = 1
     ),
     cards AS (
         SELECT parse_json(b.value) AS v, b.source_version, b.ingest_date, b.source_file

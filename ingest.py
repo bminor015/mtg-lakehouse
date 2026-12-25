@@ -31,6 +31,13 @@ def main():
     url = dataset["jsonl_download_uri"]
     filename = url.rsplit("/", 1)[-1]
 
+    # Skip a build that is already landed in any date folder. The manifest is the
+    # commit marker, so a file without one is treated as not landed.
+    landed = list((RAW_DIR / BULK_TYPE).glob(f"ingest_date=*/{filename}.manifest.json"))
+    if landed:
+        print(f"skip     {filename} already landed: {landed[0].parent.name}")
+        return
+
     partition = RAW_DIR / BULK_TYPE / f"ingest_date={ingested_at:%Y-%m-%d}"
     partition.mkdir(parents=True, exist_ok=True)
     final = partition / filename
@@ -51,6 +58,12 @@ def main():
             written += len(chunk)
             print(f"\r  {written / 1e6:7.1f} MB", end="", flush=True)
     print()
+
+    # A short read must never land as a good file. Delete the partial file and exit
+    # non-zero, so Task Scheduler sees a failure and retries.
+    if written != dataset["compressed_size"]:
+        staging.unlink()
+        raise SystemExit(f"size mismatch: got {written:,} bytes, catalogue says {dataset['compressed_size']:,}")
 
     staging.replace(final)
 

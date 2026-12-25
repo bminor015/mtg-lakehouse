@@ -113,3 +113,29 @@ spark.sql(f"""
     FROM m WHERE rn <= 4
     ORDER BY layout, field, name
 """).show(50, truncate=False)
+
+# COMMAND ----------
+
+spark.sql("""
+    WITH obs AS (
+        SELECT
+            snapshot_date,
+            price,
+            lag(price) OVER (
+                PARTITION BY card_id, price_type ORDER BY snapshot_date
+            ) AS prev_price,
+            lag(snapshot_date) OVER (
+                PARTITION BY card_id, price_type ORDER BY snapshot_date
+            ) AS prev_date
+        FROM workspace.mtg.silver_price_observation
+    )
+    SELECT
+        snapshot_date,
+        count_if(prev_date = date_sub(snapshot_date, 1))                          AS compared,
+        count_if(prev_date = date_sub(snapshot_date, 1) AND price <> prev_price)  AS changed,
+        count_if(prev_date = date_sub(snapshot_date, 1) AND price >  prev_price)  AS went_up,
+        count_if(prev_date = date_sub(snapshot_date, 1) AND price <  prev_price)  AS went_down
+    FROM obs
+    GROUP BY snapshot_date
+    ORDER BY snapshot_date
+""").show(truncate=False)
